@@ -376,7 +376,6 @@ class LeaveApplicationController extends Controller
             'end_date' => $end_date,
             'total_days' => $total_days,
             'manager_id' => $manager_id,
-            'level_approve' => $request->input('level_approve'),
             'file_upload' => $path,
         ]);
     

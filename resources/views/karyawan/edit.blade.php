@@ -219,14 +219,60 @@
                                         </div>
                                     </div>
                                     <div class="form-group">
-                                        <label for="status_ktp">Status Perkawinan</label>
+                                        <label>Status Perkawinan</label>
+
                                         <div class="form-check" style="margin-left: 10px;">
-                                            <input class="form-check-input" type="radio" id="Menikah" name="status_ktp" value="menikah" {{ $karyawan->status_ktp == 'menikah' ? 'checked' : '' }}>
-                                            <label class="form-check-label" for="Menikah">Menikah</label>
-                                            <input class="form-check-input" type="radio" id="Belum Menikah" name="status_ktp" value="belumdikah" {{ $karyawan->status_ktp == 'belumdikah' ? 'checked' : '' }} style="margin-left: 6px;">
-                                            <label class="form-check-label" for="Belum Menikah" style="margin-left: 24px;">Belum Menikah</label>
-                                            <input class="form-check-input" type="radio" id="Cerai Hidup" name="status_ktp" value="cerai hidup" {{ $karyawan->status_ktp == 'cerai hidup' ? 'checked' : '' }} style="margin-left: 6px;">
-                                            <label class="form-check-label" for="Cerai Hidup" style="margin-left: 24px;">Cerai Hidup</label>    
+
+                                            <input class="form-check-input"
+                                                type="radio"
+                                                id="Menikah"
+                                                name="status_ktp"
+                                                value="Menikah"
+                                                {{ $karyawan->status_ktp == 'Menikah' ? 'checked' : '' }}>
+
+                                            <label class="form-check-label" for="Menikah">
+                                                Menikah
+                                            </label>
+
+                                            <input class="form-check-input"
+                                                type="radio"
+                                                id="Belum Menikah"
+                                                name="status_ktp"
+                                                value="Belum Menikah"
+                                                {{ $karyawan->status_ktp == 'Belum Menikah' ? 'checked' : '' }}
+                                                style="margin-left: 6px;">
+
+                                            <label class="form-check-label" for="Belum Menikah"
+                                                style="margin-left: 24px;">
+                                                Belum Menikah
+                                            </label>
+
+                                            <input class="form-check-input"
+                                                type="radio"
+                                                id="Janda"
+                                                name="status_ktp"
+                                                value="Janda"
+                                                {{ $karyawan->status_ktp == 'Janda' ? 'checked' : '' }}
+                                                style="margin-left: 6px;">
+
+                                            <label class="form-check-label" for="Janda"
+                                                style="margin-left: 24px;">
+                                                Janda
+                                            </label>
+                                            <input class="form-check-input"
+                                                type="radio"
+                                                id="Duda"
+                                                name="status_ktp"
+                                                value="Duda"
+                                                {{ $karyawan->status_ktp == 'Duda' ? 'checked' : '' }}
+                                                style="margin-left: 6px;">
+
+                                            <label class="form-check-label" for="Duda"
+                                                style="margin-left: 24px;">
+                                                Duda
+                                            </label>
+
+
                                         </div>
                                     </div>
                                     <div class="form-group">
