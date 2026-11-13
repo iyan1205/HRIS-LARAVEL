@@ -100,7 +100,7 @@
                                                 </div>
                                                 <!-- /.modal-dialog -->
                                             </div>
-                                             <div class="modal fade" id="modal-detail{{ $oncall->id }}">
+                                            <div class="modal fade" id="modal-detail{{ $oncall->id }}">
                                                 <div class="modal-dialog modal-lg">
                                                     <div class="modal-content bg-default">
                                                         <div class="modal-header">
