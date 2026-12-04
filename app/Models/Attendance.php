@@ -21,6 +21,32 @@ class Attendance extends Model
         'status', // hadir, pulang
     ];
 
+    /**
+     * Absensi yang belum checkout lebih dari batas ini dianggap
+     * "Tidak absen pulang" dan tidak lagi menghalangi check-in baru.
+     * Dibuat 16 jam agar shift malam (mis. 21:00 - 07:00) tetap aman.
+     */
+    public const AUTO_CLOSE_HOURS = 16;
+
+    /** Checkout baru boleh dilakukan setelah sekian menit dari check-in. */
+    public const MIN_CHECKOUT_MINUTES = 60;
+
+    /**
+     * Absensi yang masih aktif: belum checkout dan belum lewat batas tutup otomatis.
+     */
+    public function scopeOpen($query)
+    {
+        return $query->whereNull('jam_keluar')
+            ->where('created_at', '>=', now()->subHours(self::AUTO_CLOSE_HOURS));
+    }
+
+    public function isAutoClosed(): bool
+    {
+        return is_null($this->jam_keluar)
+            && $this->created_at
+            && $this->created_at->lt(now()->subHours(self::AUTO_CLOSE_HOURS));
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);
@@ -28,6 +54,11 @@ class Attendance extends Model
 
     public function getTotalDurationAttribute()
     {
+        // Lupa checkout dan sudah lewat batas → ditutup otomatis
+        if ($this->isAutoClosed()) {
+            return "Tidak absen pulang";
+        }
+
         // Jika tidak punya jam keluar → belum absen pulang
         if (!$this->jam_keluar || $this->jam_keluar == $this->jam_masuk) {
             return "Belum absen pulang";

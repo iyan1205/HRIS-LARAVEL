@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\ReportHistory;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\ImageManager;
 use Jenssegers\Agent\Agent;
@@ -16,7 +19,7 @@ class AttendanceController extends Controller
     public function index()
     {
         $attendance = Attendance::where('user_id', Auth::id())
-                                ->whereNull('jam_keluar')
+                                ->open()
                                 ->latest()
                                 ->first();
         $totalAttendanceToday = Attendance::where('user_id', Auth::id())
@@ -30,15 +33,12 @@ class AttendanceController extends Controller
     {
         $userId = Auth::id();
     
-        // Cek apakah user sudah check-in hari ini dengan status 'hadir'
-        $existingAttendance = Attendance::where('user_id', $userId)
-            ->whereDate('jam_masuk', today())
-            ->where('status', 'hadir')
-            ->first();
-    
+        // Cek apakah user masih punya absensi yang belum checkout
+        $existingAttendance = Attendance::where('user_id', $userId)->open()->latest()->first();
+
         if ($existingAttendance) {
             return response()->json([
-                'message' => 'Anda sudah check-in hari ini',
+                'message' => 'Anda masih check-in. Silakan check-out terlebih dahulu.',
                 'attendance' => $existingAttendance
             ], 400);
         }
@@ -57,14 +57,32 @@ class AttendanceController extends Controller
         $agent = new Agent();
         $deviceInfo = ($agent->isMobile() ? 'Mobile' : ($agent->isTablet() ? 'Tablet' : 'Desktop')) . " | " . $agent->platform() . " | " . $agent->browser();
     
-        $attendance = Attendance::create([
-            'user_id' => $userId,
-            'jam_masuk' => now(),
-            'ip_address' => $ipAddress,
-            'device_info' => $deviceInfo,
-            'foto_jam_masuk' => $path,
-            'status' => 'hadir',
-        ]);
+        // Kunci baris user agar request ganda tidak membuat 2 check-in
+        $attendance = DB::transaction(function () use ($userId, $ipAddress, $deviceInfo, $path) {
+            User::whereKey($userId)->lockForUpdate()->first();
+
+            if (Attendance::where('user_id', $userId)->open()->exists()) {
+                return null;
+            }
+
+            return Attendance::create([
+                'user_id' => $userId,
+                'jam_masuk' => now(),
+                'ip_address' => $ipAddress,
+                'device_info' => $deviceInfo,
+                'foto_jam_masuk' => $path,
+                'status' => 'hadir',
+            ]);
+        });
+
+        if (!$attendance) {
+            if ($path) {
+                Storage::disk('public')->delete($path);
+            }
+            return response()->json([
+                'message' => 'Anda masih check-in. Silakan check-out terlebih dahulu.',
+            ], 400);
+        }
     
         return response()->json([
             'message' => 'Berhasil Check-in',
@@ -75,6 +93,21 @@ class AttendanceController extends Controller
 
     public function checkOut(Request $request)
     {
+        $attendance = Attendance::where('user_id', Auth::id())
+                                ->open()
+                                ->latest()
+                                ->first();
+
+        if (!$attendance) {
+            return response()->json(['message' => 'Data absensi tidak ditemukan'], 404);
+        }
+
+        if ($attendance->created_at->gt(now()->subMinutes(Attendance::MIN_CHECKOUT_MINUTES))) {
+            return response()->json([
+                'message' => 'Check-out hanya bisa dilakukan minimal ' . Attendance::MIN_CHECKOUT_MINUTES . ' menit setelah check-in.',
+            ], 400);
+        }
+
         $path = null;
         if ($request->hasFile('foto_jam_keluar')) {
             $manager = new ImageManager(new Driver());
@@ -83,14 +116,6 @@ class AttendanceController extends Controller
             $img->resize(200, 200);
             $img->save(storage_path('app/public/attendance/' . $name_img));
             $path = 'attendance/' . $name_img;
-        }
-
-        $attendance = Attendance::where('user_id', Auth::id())
-                                ->whereNull('jam_keluar')
-                                ->first();
-        
-        if (!$attendance) {
-            return response()->json(['message' => 'Data absensi tidak ditemukan'], 404);
         }
 
         $attendance->update([
