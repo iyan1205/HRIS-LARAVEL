@@ -6,6 +6,7 @@ use App\Models\ReportHistory;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\ImageManager;
 use Jenssegers\Agent\Agent;
@@ -19,7 +20,7 @@ class AttendanceController extends Controller
     {
         // Cek apakah user sudah check-in dan belum check-out
         $attendance = Attendance::where('user_id', Auth::id())
-                                ->whereNull('jam_keluar')
+                                ->open()
                                 ->latest()
                                 ->first();
         $totalAttendanceToday = Attendance::where('user_id', Auth::id())
@@ -39,16 +40,12 @@ class AttendanceController extends Controller
         }
         $userId = Auth::id();
 
-        // Cek apakah user sudah check-in hari ini
-        $existingAttendance = Attendance::where('user_id', $userId)
-            ->whereNull('jam_masuk')
-            ->first();
-            // ->whereDate('created_at', now()->toDateString())
-            // ->exists();
-
-        if ($existingAttendance) {
-            return redirect()->route('attendance.list')->with('error', 'Anda sudah check-in hari ini.');
+        // Cek cepat sebelum memproses foto
+        if (Attendance::where('user_id', $userId)->open()->exists()) {
+            return redirect()->route('attendance.list')->with('error', 'Anda masih check-in. Silakan check-out terlebih dahulu.');
         }
+
+        $path = null;
         $dateFormat = now()->format('Ymd');
         $basePath = "absensi/{$dateFormat}/checkin";
         Storage::disk('public')->makeDirectory($basePath);
@@ -73,14 +70,34 @@ class AttendanceController extends Controller
         $browser = $agent->browser();   // Contoh: Chrome, Safari
 
         $deviceInfo = "{$deviceType} | {$platform} | {$browser}";
-        Attendance::create([
-            'user_id' => Auth::id(),
-            'jam_masuk' => now(),
-            'ip_address' => $ipAddress,
-            'device_info' => $deviceInfo,
-            'foto_jam_masuk' => $path,
-            'status' => 'hadir',
-        ]);
+
+        // Kunci baris user agar dua request bersamaan (klik ganda / refresh
+        // saat koneksi putus) tidak sama-sama lolos dan membuat 2 check-in.
+        $created = DB::transaction(function () use ($userId, $ipAddress, $deviceInfo, $path) {
+            User::whereKey($userId)->lockForUpdate()->first();
+
+            if (Attendance::where('user_id', $userId)->open()->exists()) {
+                return false;
+            }
+
+            Attendance::create([
+                'user_id' => $userId,
+                'jam_masuk' => now(),
+                'ip_address' => $ipAddress,
+                'device_info' => $deviceInfo,
+                'foto_jam_masuk' => $path,
+                'status' => 'hadir',
+            ]);
+
+            return true;
+        });
+
+        if (!$created) {
+            if ($path) {
+                Storage::disk('public')->delete($path);
+            }
+            return redirect()->route('attendance.list')->with('error', 'Anda masih check-in. Silakan check-out terlebih dahulu.');
+        }
 
         return redirect()->route('attendance.list')->with('successAdd', 'Berhasil Check-in');
     }
@@ -96,14 +113,15 @@ class AttendanceController extends Controller
         }
 
         $attendance = Attendance::where('user_id', Auth::id())
-                                ->whereNull('jam_keluar')
+                                ->open()
+                                ->latest()
                                 ->first();
         if (!$attendance) {
             return redirect()->route('attendance.list')->with('error', 'Data absensi tidak ditemukan.');
         }
-        // if (now()->diffInMinutes($attendance->created_at) < 120) {
-        //     return redirect()->route('attendance.list')->with('error', 'Checkout hanya bisa dilakukan setelah 2 jam dari check-in.');
-        // }
+        if ($attendance->created_at->gt(now()->subMinutes(Attendance::MIN_CHECKOUT_MINUTES))) {
+            return redirect()->route('attendance.list')->with('error', 'Check-out hanya bisa dilakukan minimal ' . Attendance::MIN_CHECKOUT_MINUTES . ' menit setelah check-in.');
+        }
 
         $path = null; 
         $dateFormat = now()->format('Ymd');
